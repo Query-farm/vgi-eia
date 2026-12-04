@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 (2026-12-04)
+
+- Petroleum datasets: rows with one plain `value` column and a per-row `units` field (and a measure
+  published as `{"value": []}` with no descriptor) are now read instead of rejected as malformed.
+- `series(..., start_period, end_period)`: the live `/v2/seriesid/` endpoint ignores the bounds, so the
+  worker applies them itself (inclusive, at the bound's own precision); the emitted-row count follows.
+- Mock API and tests cover both cases.
+
 ## 0.2.0 (2026-11-25)
 
 - Speaks VGI protocol 3.4: require vgi-python `>=0.55.2,<0.56`; uv.lock re-locked. This release

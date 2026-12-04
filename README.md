@@ -45,7 +45,7 @@ LOAD vgi FROM query_farm;
 
 ATTACH 'eia' AS eia (
   TYPE vgi,
-  LOCATION 'uvx --from git+https://github.com/Query-farm/vgi-eia@v0.2.0 vgi-eia-worker'
+  LOCATION 'uvx --from git+https://github.com/Query-farm/vgi-eia@v0.2.1 vgi-eia-worker'
 );
 
 -- Show the columns routes() returns without an API key: binding the

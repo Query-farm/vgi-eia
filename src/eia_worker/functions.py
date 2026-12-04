@@ -344,6 +344,8 @@ def data_page(args: PageArgs, state: State, key: str) -> list[dict[str, Any]]:
                 for name in row
                 if name.endswith("-units") and name.removesuffix("-units") in row
             ]
+            if not candidates and "value" in row and "units" in row:
+                candidates = ["value"]  # petroleum-style rows: one "value" column, units in a plain "units" field
             if len(candidates) != 1:
                 raise ApiError(
                     "Legacy series has ambiguous measure metadata; use observations() with an explicit measure"
@@ -368,17 +370,27 @@ def data_page(args: PageArgs, state: State, key: str) -> list[dict[str, Any]]:
                 "value": numeric,
                 "value_text": raw_value,
                 "value_status": status,
-                "units": text(row, measure + "-units"),
+                "units": text(row, measure + "-units")
+                or text(row, "units"),  # petroleum rows use a plain "units" field
                 "dimensions_json": source_json(dimensions),
                 "source_json": source_json(row),
             }
         )
         state.previous_identity = identity
+    if isinstance(args, SeriesArgs) and (args.start_period or args.end_period):
+        # The live /v2/seriesid/ endpoint ignores start/end (verified 2026-11-18: ELEC.SALES.CO-RES.A with
+        # 2022..2024 returned 2001-2025), so apply the inclusive bounds here, at the bound's own precision.
+        result = [
+            r
+            for r in result
+            if (not args.start_period or str(r["period"])[: len(args.start_period)] >= args.start_period)
+            and (not args.end_period or str(r["period"])[: len(args.end_period)] <= args.end_period)
+        ]
     state.initialized = True
     state.previous_digest = digest
     state.total = total
     state.offset += len(raw)
-    state.emitted += len(raw)
+    state.emitted += len(result)
     state.done = state.offset >= total or bool(args.max_rows and state.emitted >= args.max_rows)
     return result
 
@@ -546,13 +558,18 @@ class Measures(EiaFunction[RouteArgs]):
     def fetch(cls, args: RouteArgs, state: State, key: str) -> list[dict[str, Any]]:
         """Read data-column descriptors."""
         data = call(args.route + "/", key).get("data")
-        if not isinstance(data, dict) or any(not isinstance(value, dict) for value in data.values()):
+        # Most datasets describe each measure with a dict (alias, units, ...). Petroleum datasets publish
+        # {"value": []}: a measure with no descriptor, whose units ride on each row instead. Accept an
+        # empty descriptor; anything else non-dict is still malformed.
+        if not isinstance(data, dict) or any(
+            not isinstance(value, dict) and value not in ([], None) for value in data.values()
+        ):
             raise ApiError("EIA metadata has invalid measure descriptors; choose a leaf dataset")
         return [
             {
                 "measure": name,
-                "name": text(value, "alias"),
-                "units": text(value, "units"),
+                "name": text(value, "alias") if isinstance(value, dict) else None,
+                "units": text(value, "units") if isinstance(value, dict) else None,
                 "metadata_json": source_json(value),
             }
             for name, value in data.items()

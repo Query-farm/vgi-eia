@@ -28,6 +28,33 @@ METADATA: dict[str, Any] = {
 }
 
 
+# Petroleum datasets (e.g. petroleum/stoc/wstk) describe their one measure as {"value": []} and put units in a
+# plain "units" field on each row instead of "value-units".
+PETRO_METADATA: dict[str, Any] = {
+    "id": "wstk",
+    "name": "Weekly Stocks",
+    "description": "Synthetic petroleum dataset",
+    "startPeriod": "2026-10-02",
+    "endPeriod": "2026-10-23",
+    "defaultFrequency": "weekly",
+    "frequency": [{"id": "weekly", "description": "Weekly", "query": "W", "format": "YYYY-MM-DD"}],
+    "facets": [{"id": "duoarea", "description": "Area"}, {"id": "series", "description": "Series"}],
+    "data": {"value": []},
+}
+PETRO_ROWS = [
+    {
+        "period": f"2026-10-{d:02d}",
+        "duoarea": "NUS",
+        "area-name": "U.S.",
+        "series": "WGTSTUS1",
+        "series-description": "U.S. Ending Stocks of Total Gasoline (Thousand Barrels)",
+        "value": v,
+        "units": "MBBL",
+    }
+    for d, v in [(2, 210100), (9, 207450), (16, 205310), (23, 209180)]
+]
+
+
 class ApiServer(ThreadingHTTPServer):
     """Offline API with inspectable requests and deliberate failure modes."""
 
@@ -89,6 +116,20 @@ class Handler(BaseHTTPRequestHandler):
                 response["facets"].pop()
             if mode == "DUPLICATE_FACETS":
                 response["facets"][1] = response["facets"][0]
+        elif endpoint == "petroleum/stoc/wstk":
+            response = copy.deepcopy(PETRO_METADATA)
+        elif endpoint == "petroleum/stoc/wstk/data" or endpoint.startswith("seriesid/PET."):
+            rows = copy.deepcopy(PETRO_ROWS)
+            choices = query.get("facets[series][]")
+            if choices:
+                rows = [row for row in rows if row["series"] in choices]
+            offset, length = int(query.get("offset", ["0"])[0]), int(query.get("length", ["1000"])[0])
+            response = {
+                "total": str(len(rows)),
+                "frequency": "weekly",
+                "dateFormat": "YYYY-MM-DD",
+                "data": rows[offset : offset + length],
+            }
         elif endpoint == "electricity/retail-sales/data" or endpoint.startswith("seriesid/"):
             legacy = endpoint.startswith("seriesid/")
             measure = "sales" if legacy else query.get("data[0]", ["price"])[0]
@@ -111,9 +152,10 @@ class Handler(BaseHTTPRequestHandler):
                     choices = query.get(f"facets[{facet}][]")
                     if choices:
                         rows = [row for row in rows if row[facet] in choices]
-            if query.get("start"):
+            # The live seriesid endpoint ignores start/end; IGNORE_BOUNDS reproduces that.
+            if query.get("start") and mode != "IGNORE_BOUNDS":
                 rows = [row for row in rows if str(row["period"]) >= query["start"][0]]
-            if query.get("end"):
+            if query.get("end") and mode != "IGNORE_BOUNDS":
                 rows = [row for row in rows if str(row["period"]) <= query["end"][0]]
             rows.sort(key=lambda row: str(row["period"]), reverse=query.get("sort[0][direction]") == ["desc"])
             offset, length = int(query.get("offset", ["0"])[0]), int(query.get("length", ["1000"])[0])

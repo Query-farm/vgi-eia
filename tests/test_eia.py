@@ -126,6 +126,14 @@ def test_legacy_numeric_values_and_periods(eia_client: Client) -> None:
     assert result["frequency"].to_pylist() == ["annual"] * 3
 
 
+def test_legacy_bounds_apply_when_source_ignores_them(eia_client: Client, api: ApiServer) -> None:
+    api.mode = "IGNORE_BOUNDS"
+    result = table(eia_client, "series", "ELEC.SALES.CO-RES.A", start_period="2022", end_period="2024", page_size=2)
+    assert result["period"].to_pylist() == ["2022", "2023", "2024"]
+    weekly = table(eia_client, "series", "PET.WGTSTUS1.W", start_period="2026-10-09", end_period="2026-10-31")
+    assert weekly["period"].to_pylist() == ["2026-10-09", "2026-10-16", "2026-10-23"]
+
+
 @pytest.mark.parametrize(
     "mode,match",
     [
@@ -158,6 +166,29 @@ def test_ambiguous_legacy_measure_fails(eia_client: Client, api: ApiServer) -> N
     api.mode = "AMBIGUOUS"
     with pytest.raises(Exception, match="ambiguous measure"):
         table(eia_client, "series", "ELEC.SALES.CO-RES.A")
+
+
+PETRO = "petroleum/stoc/wstk"
+
+
+def test_petroleum_measure_without_descriptor(eia_client: Client) -> None:
+    """Petroleum metadata publishes {"value": []}; measures() lists it instead of rejecting the route."""
+    measures = table(eia_client, "measures", PETRO)
+    assert measures["measure"].to_pylist() == ["value"]
+    assert measures["units"].to_pylist() == [None]
+
+
+def test_petroleum_observations_take_units_from_row(eia_client: Client) -> None:
+    result = table(eia_client, "observations", PETRO, "value", "weekly", facets_json='{"series":["WGTSTUS1"]}')
+    assert result["value"].to_pylist() == [210100.0, 207450.0, 205310.0, 209180.0]
+    assert set(result["units"].to_pylist()) == {"MBBL"}
+
+
+def test_petroleum_legacy_series_infers_value_measure(eia_client: Client) -> None:
+    result = table(eia_client, "series", "PET.WGTSTUS1.W")
+    assert result["measure"].to_pylist() == ["value"] * 4
+    assert result["units"][0].as_py() == "MBBL"
+    assert result["value"][-1].as_py() == 209180.0
 
 
 def test_retries_and_redirects(eia_client: Client, api: ApiServer) -> None:
