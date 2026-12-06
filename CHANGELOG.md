@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2 (2026-12-06)
+
+- Dependency updates:
+  - Bump ruff from 0.17.4 to 0.17.6 in the python group (#6)
+
 ## 0.2.1 (2026-12-04)
 
 - Petroleum datasets: rows with one plain `value` column and a per-row `units` field (and a measure
