@@ -84,3 +84,19 @@ make check   # everything CI runs: lint, unit tests, SQL tests, metadata lint
 0BSD, see [LICENSE](LICENSE). Written by [Query.Farm](https://query.farm).
 
 Copyright 2026 Query Farm LLC - https://query.farm
+
+### Discover filter values
+
+Use the same route for discovery and the data query. `facets(route).facet` provides
+JSON keys; `facet_values(route, facet).id` provides values, while `name` is a label.
+
+```sql
+SELECT facet, description FROM eia.main.facets('electricity/retail-sales') ORDER BY facet;
+SELECT id, name FROM eia.main.facet_values('electricity/retail-sales', 'sectorid') ORDER BY id;
+SELECT period, value FROM eia.main.observations('electricity/retail-sales', 'price', 'annual',
+  facets_json := '{"stateid":["CO"],"sectorid":["RES"]}', start_period := '2024', end_period := '2024');
+```
+
+`facets_json := '{}'` adds no facet filters. Measure and frequency ids come from
+`measures(route)` and `frequencies(route)`. Listed facet values do not guarantee
+observations for every combination of filters and periods.

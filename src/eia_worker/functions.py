@@ -215,7 +215,11 @@ class ObservationArgs(PageArgs):
         Arg(
             "facets_json",
             default="{}",
-            doc='Object of dimension names to string arrays, e.g. {"stateid":["CO"],"sectorid":["RES"]}.',
+            doc=(
+                "Object of dimension names from facets(route).facet to arrays of ids from "
+                'facet_values(route, facet).id; e.g. {"stateid":["CO"],"sectorid":["RES"]}. Use ids, '
+                "not labels; {} applies no facet filters."
+            ),
         ),
     ]
 
